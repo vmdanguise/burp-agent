@@ -104,22 +104,22 @@ $parts = $cur -split ';' | Where-Object { $_ -ne '' -and $_.TrimEnd('\') -ne $di
 
 Luego **reiniciar la terminal** (o cerrar y reabrir OpenCode) para que el PATH se aplique.
 
-**Binarios incluidos en el repo:**
+**Binarios incluidos en el repo** (`vendor/bin/`, ya listos al clonar):
 
 | Binario | Versión | Notas |
 |---|---|---|
-| `httpx.exe` | v1.13.1 (ProjectDiscovery) | ✅ Versionado. SHA256: `fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e` |
+| `httpx.exe` | v1.13.1 (ProjectDiscovery) | SHA256: `fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e` |
+| `ffuf.exe` | v2.x | Fuzzer web |
+| `gobuster.exe` | v3.x | Directory/DNS brute-force |
+| `subfinder.exe` | v2.x | Subdomain enumeration |
 
-**Binarios a instalar manualmente** (no versionados por tamaño):
+**Binarios a instalar manualmente** (excluidos del repo por tamaño — ver `.gitignore`):
 
-| Binario | Fuente |
-|---|---|
-| `nuclei.exe` | [github.com/projectdiscovery/nuclei/releases](https://github.com/projectdiscovery/nuclei/releases) → `nuclei_*_windows_amd64.zip` |
-| `subfinder.exe` | [github.com/projectdiscovery/subfinder/releases](https://github.com/projectdiscovery/subfinder/releases) |
-| `ffuf.exe` | [github.com/ffuf/ffuf/releases](https://github.com/ffuf/ffuf/releases) |
-| `gobuster.exe` | [github.com/OJ/gobuster/releases](https://github.com/OJ/gobuster/releases) |
-| `nmap` | `winget install nmap` o [nmap.org/download](https://nmap.org/download.html) |
-| `nikto` (opcional) | Complejo en Windows — ver docs |
+| Binario | Fuente | Instrucciones |
+|---|---|---|
+| `nuclei.exe` (~138 MB) | [github.com/projectdiscovery/nuclei/releases](https://github.com/projectdiscovery/nuclei/releases) | Descargar `nuclei_*_windows_amd64.zip` → extraer `nuclei.exe` → copiar a `vendor/bin/` |
+| `nmap.exe` | [nmap.org/download](https://nmap.org/download.html) o `winget install nmap` | El instalador oficial agrega nmap al PATH del sistema; también puede copiarse el `.exe` a `vendor/bin/` |
+| `nikto` (opcional) | [github.com/sullo/nikto](https://github.com/sullo/nikto) | Requiere **Strawberry Perl**: `winget install StrawberryPerl.StrawberryPerl`, luego clonar nikto en `vendor/nikto/` y ejecutar con `perl vendor/nikto/program/nikto.pl` |
 
 Descomprimir y copiar los `.exe` a `vendor/bin/`.
 
