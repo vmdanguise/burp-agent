@@ -1,209 +1,363 @@
-# burp-agent — Hacker ético agente para pentesting web responsable
+# pentest-agent — Agente de Hacking Ético con Burp + OpenCode
 
-Stack reproducible para conducir un **pentest web responsable** desde OpenCode/Orca,
-manejando **Burp Suite** vía MCP, con un **agente "hacker ético"** que opera de forma
+Stack reproducible para conducir un **pentest web responsable** desde OpenCode,
+manejando **Burp Suite** vía MCP, con un agente "hacker ético" que opera de forma
 autónoma en los pasos técnicos pero **solo dentro de un scope autorizado por escrito**.
 
 Como **Burp Suite Community no persiste** proyectos ni proxy history, este repo incluye
 una **capa de persistencia propia**: el agente guarda a disco cada acción, request/response
-y hallazgo (ver [Persistencia](#persistencia-historial-de-ataques)).
+y hallazgo (ver [Persistencia](#persistencia)).
 
 > ⚖️ **Legal, no negociable.** Usar **solo** contra sistemas con **autorización escrita
-> previa** del dueño. "Sin pedir permiso técnico en cada paso" **NO** es "sin autorización
-> legal del dueño del activo". El acceso no autorizado a sistemas es ilegal.
+> previa** del dueño. El acceso no autorizado a sistemas informáticos es ilegal.
 
 ---
 
-## Componentes
+## ¿Qué es esto?
 
-| Pieza | Qué es | Fuente |
+Un agente de pentest web responsable que corre en **OpenCode**, con **3 MCPs** activos:
+
+| MCP | Rol | Transporte |
 |---|---|---|
-| **Agente `ethical-hacker`** | Agent card de OpenCode con permisos y guardrails | [`agents/ethical-hacker.md`](agents/ethical-hacker.md) |
-| **MCP `burp`** | MCP oficial de PortSwigger: driver de Burp vivo (HTTP, proxy history, Repeater/Intruder, Collaborator, scanner) | [PortSwigger/mcp-server](https://github.com/PortSwigger/mcp-server) — BApp "MCP Server" |
-| **MCP `burp-analyzer`** | Análisis **offline** de exports XML de Burp (19 tools: endpoints, secrets, headers, vulns, curl, reportes) | [sklnhunt/burp-mcp-analyzer](https://github.com/sklnhunt/burp-mcp-analyzer) (vendored) |
-| **MCP `pentest-mcp`** | Assessment con **engagement/scope gate** (nmap, httpx, ffuf, nuclei, nikto, gobuster, wordlists, reporte con ledger) | [DMontgomery40/pentest-mcp](https://github.com/DMontgomery40/pentest-mcp) (`npm: pentest-mcp`) |
-| **Persistencia** | Logger JSONL + captura cruda + índice | [`scripts/log_tools.py`](scripts/log_tools.py), [`docs/persistence-schema.md`](docs/persistence-schema.md) |
+| `burp` | Driver de Burp Suite vivo (proxy, Repeater, Intruder, Collaborator, scanner) | stdio (puente `mcp-remote` → SSE legacy) |
+| `burp-analyzer` | Análisis offline de exports XML de Burp (19 tools: endpoints, secrets, headers, vulns, reportes) | stdio (Python local) |
+| `pentest-mcp` | Assessment con scope-gate (nmap, httpx, nuclei, ffuf, gobuster, subfinder, nikto) | stdio (npx) |
 
-### Elección de proyectos (por qué estos)
-
-- **"MCP Server (oficial PortSwigger)"** → `PortSwigger/mcp-server`. Es exactamente la
-  extensión ya instalada en Burp (`burp-mcp-all.jar`, SSE/Streamable HTTP en `:9876`).
-  No es un MCP aparte que haya que "instalar de nuevo": se **registra como MCP remoto**
-  del cliente apuntando a `http://127.0.0.1:9876/mcp`.
-- **"burp-mcp-analyzer"** → `sklnhunt/burp-mcp-analyzer` (único proyecto con ese nombre
-  exacto; 19 tools). Vendored en `vendor/burp-mcp-analyzer`.
-- **"pentest-mcp"** → `DMontgomery40/pentest-mcp`. Hay varios repos llamados `pentest-mcp`;
-  se eligió este por ser el publicado en **npm** (`pentest-mcp`), con **engagement/scope
-  gate** nativo y diseño "authorized assessments" — el que mejor encaja con los guardrails
-  éticos. Alternativas descartadas: `RamKansal/pentestMCP`, `openbashok/pentest-mcp`
-  (Kali-only), `cyanheads/pentest-mcp-server` (solo metodología offline).
+Incluye el agente especializado [`agents/ethical-hacker.md`](agents/ethical-hacker.md) con
+guardrails éticos, capa de persistencia en `logs/sessions/`, `captures/`, `evidence/`,
+`reports/`, y toolchain de binarios en `vendor/bin/`.
 
 ---
 
-## Requisitos
+## Prerequisitos
 
 - **Windows** con PowerShell (hay Git Bash para los `.sh`).
-- **OpenCode** (y opcionalmente **Orca** como orquestador de worktrees/terminales).
+- **OpenCode** instalado y ejecutado **dentro de este directorio**.
 - **Burp Suite** (Community o Pro) con la extensión **"MCP Server"** instalada desde el
-  BApp Store (ya presente en este entorno como `D:/BURP SUITE/burp-mcp-all.jar`).
+  BApp Store (`burp-mcp-all.jar`) — ver paso 2.
 - **Java 17+** (para Burp / la extensión). Verificado: `java 17.0.15`.
-- **Python 3.12** (para `burp-analyzer`). El repo trae un venv en `.venv/`.
-- **Node.js ≥ 22** (para `pentest-mcp` vía `npx`). Verificado: `node v24`.
+- **Node.js v18+** y `npx` (para `mcp-remote` y `pentest-mcp`). Verificado: Node v24.
+- **Python 3.10+** con `venv` (para `burp-analyzer`). Verificado: Python 3.12.
+- **Git**.
 
 ---
 
-## Instalación
+## Instalación rápida
+
+### 1. Clonar y crear el venv de burp-analyzer
 
 ```powershell
-# 1) Clonar
-git clone https://github.com/vmdanguise/burp-agent.git
-cd burp-agent
+git clone <repo-url>
+cd pentest-agent
 
-# 2) venv de Python + deps de burp-analyzer (pins verificados)
+# venv de Python + dependencias de burp-analyzer
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 3) Traer burp-mcp-analyzer (si no vino vendored)
-git clone https://github.com/sklnhunt/burp-mcp-analyzer.git vendor/burp-mcp-analyzer
+# burp-mcp-analyzer ya viene vendored en vendor/burp-mcp-analyzer/
+# Si faltara, clonarlo manualmente:
+# git clone https://github.com/sklnhunt/burp-mcp-analyzer.git vendor/burp-mcp-analyzer
 
-# 4) pentest-mcp: no requiere instalación previa; npx lo baja on-demand
+# pentest-mcp no requiere instalación previa: npx lo baja on-demand
 npm view pentest-mcp version   # confirmar que resuelve
 
-# 5) Config local
-copy .env.example .env         # completar si hace falta
+# Config local (si se necesita)
+copy .env.example .env
 ```
 
-> ⚠️ Las rutas en `opencode.json` y en `agents/ethical-hacker.md` están absolutas a
-> `D:/BURP SUITE/pentest-agent`. Si clonás en otra ruta, ajustalas.
+> ⚠️ Las rutas en `opencode.json` están absolutas a `D:/BURP SUITE/pentest-agent`.
+> Si clonás en otra ruta, ajustá las rutas en `opencode.json` (bloque `burp-analyzer` y
+> variable `PENTEST_DATA_DIR` de `pentest-mcp`).
 
 ---
 
-## Forma de uso end-to-end: Orca + OpenCode + Burp Suite
-
-### 1) Levantar Burp con el MCP Server
+### 2. Configurar Burp Suite
 
 1. Abrir **Burp Suite**.
-2. `Extensions → Installed`: confirmar que **"MCP Server"** está cargado (si no, Add → Java → `burp-mcp-all.jar`).
-3. Pestaña **`MCP`**: tildar **`Enabled`**. Confirmar que escucha en `127.0.0.1:9876`.
-4. En **Auto-Approved HTTP Targets** agregar el/los host(s) de la allowlist
+2. `Extensions → Installed`: confirmar que **"MCP Server"** está cargado. Si no:
+   `Add → Java → seleccionar burp-mcp-all.jar`.
+3. Pestaña **`MCP`**: tildar **`Enabled`**. Puerto `9876`, host `127.0.0.1`.
+4. En **Auto-Approved HTTP Targets**: agregar los dominios del engagement
    (p. ej. `cidi.cba.gov.ar`) para que el agente no quede bloqueado en el diálogo de
    aprobación de Burp en cada request.
 
-El MCP de Burp queda en `http://127.0.0.1:9876/mcp` (Streamable HTTP) — así lo registra `opencode.json`.
+> **IMPORTANTE:** Burp debe estar abierto y el MCP activo **ANTES** de arrancar OpenCode.
+> El puente se conecta al iniciar. Si arrancás OpenCode sin Burp, el MCP `burp` queda
+> desconectado — abrí Burp y luego reconectá desde `/mcps` en la TUI.
 
-### 2) Abrir OpenCode/Orca en este working dir
+---
 
-Los MCP de `opencode.json` se cargan **al iniciar OpenCode dentro de esta carpeta**:
+### 3. Toolchain de binarios (vendor/bin/)
+
+Todos los binarios de pentest van en `vendor/bin/`. Esa carpeta debe estar al **inicio**
+del PATH de usuario para que el `httpx` de ProjectDiscovery gane sobre los `httpx.exe`
+de Python que pueden estar en `Python312\Scripts` o `Python313\Scripts`.
+
+**Configurar PATH (PowerShell, una sola vez):**
+
+```powershell
+$dir = "D:\BURP SUITE\pentest-agent\vendor\bin"   # ajustar si se clona en otra ruta
+$cur = [Environment]::GetEnvironmentVariable("Path", "User")
+$parts = $cur -split ';' | Where-Object { $_ -ne '' -and $_.TrimEnd('\') -ne $dir }
+[Environment]::SetEnvironmentVariable("Path", ((@($dir) + $parts) -join ';'), "User")
+```
+
+Luego **reiniciar la terminal** (o cerrar y reabrir OpenCode) para que el PATH se aplique.
+
+**Binarios incluidos en el repo:**
+
+| Binario | Versión | Notas |
+|---|---|---|
+| `httpx.exe` | v1.13.1 (ProjectDiscovery) | ✅ Versionado. SHA256: `fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e` |
+
+**Binarios a instalar manualmente** (no versionados por tamaño):
+
+| Binario | Fuente |
+|---|---|
+| `nuclei.exe` | [github.com/projectdiscovery/nuclei/releases](https://github.com/projectdiscovery/nuclei/releases) → `nuclei_*_windows_amd64.zip` |
+| `subfinder.exe` | [github.com/projectdiscovery/subfinder/releases](https://github.com/projectdiscovery/subfinder/releases) |
+| `ffuf.exe` | [github.com/ffuf/ffuf/releases](https://github.com/ffuf/ffuf/releases) |
+| `gobuster.exe` | [github.com/OJ/gobuster/releases](https://github.com/OJ/gobuster/releases) |
+| `nmap` | `winget install nmap` o [nmap.org/download](https://nmap.org/download.html) |
+| `nikto` (opcional) | Complejo en Windows — ver docs |
+
+Descomprimir y copiar los `.exe` a `vendor/bin/`.
+
+---
+
+### 4. Abrir OpenCode
+
+Abrir OpenCode **dentro de este directorio**. Los MCPs se cargan automáticamente desde
+`opencode.json`:
 
 ```powershell
 cd "D:\BURP SUITE\pentest-agent"
-opencode            # TUI; toma ./opencode.json y levanta burp / burp-analyzer / pentest-mcp
+opencode
 ```
 
-Con **Orca**: crear/entrar a un worktree o contexto cuya working dir sea
-`D:\BURP SUITE\pentest-agent` y spawnear ahí el agente de OpenCode, para que herede este
-`opencode.json`.
-
-Verificar que los MCP levantaron: `/mcps` en la TUI (deberían aparecer `burp`,
-`burp-analyzer`, `pentest-mcp` conectados).
-
-### 3) Invocar al agente ético
-
-En OpenCode, con `agents/ethical-hacker.md` disponible, dirigir la tarea al subagente
-`ethical-hacker` (p. ej. vía el orquestador/`@ethical-hacker`), por ejemplo:
-
-```
-Pentest responsable de https://cidi.cba.gov.ar/portal-publico/ según config/engagement.md.
-Confirmá allowlist y RoE, registrá el engagement en pentest-mcp, logueá todo en logs/, y
-generá el informe en reports/.
-```
-
-El agente opera **sin pedir confirmación técnica por paso** (permisos en la card), pero
-se **detiene** si el target no está en `config/allowlist.txt` o falta la autorización en
-`config/engagement.md`.
-
-### 4) Flujo de un pentest responsable (paso a paso)
-
-1. **Autorización y scope** — leer `config/engagement.md` + `config/allowlist.txt`.
-2. **Registrar engagement** — `pentest-mcp.createEngagement` con `allowedTargets` = allowlist, ventana de tiempo y referencia de autorización (activa el scope-gate del MCP).
-3. **Abrir sesión de log** — `logs/sessions/<ts>Z_<target>.jsonl` (`session_start`).
-4. **Recon pasivo** — `burp` (proxy history), `pentest-mcp.httpxProbe/subfinderEnum`.
-5. **Mapeo** — site map, superficie de ataque; capturas crudas a `captures/`.
-6. **Pruebas activas acotadas** — PoC no destructivos vía `burp.send_http1_request` y sondas de `pentest-mcp` (`nucleiScan`, `ffufScan`, `nikto`…).
-7. **Validación** — confirmar manualmente cada hallazgo antes de reportarlo.
-8. **Reporte** — export XML de Burp → `burp-analyzer.generate_report`, y/o `pentest-mcp.createClientReport` con `recordIds`. Informe final a `reports/`.
-9. **Cierre** — `pentest-mcp.closeEngagement`, `session_end` con resumen, `log_tools.py index`.
+Verificar que los 3 MCPs están conectados: **`/mcps`** en la TUI debe mostrar `burp`,
+`burp-analyzer` y `pentest-mcp` como `connected`.
 
 ---
 
-## Guardrails éticos (en `agents/ethical-hacker.md`)
+## Estructura del proyecto
 
-1. **Allowlist de targets** con autorización escrita previa (`config/allowlist.txt`; editable). Inicial: `cidi.cba.gov.ar`.
-2. **Nada destructivo**: sin DoS/stress, sin borrar/modificar/exfiltrar datos, sin fuerza bruta agresiva, sin persistencia/pivoting fuera de scope. Solo PoC.
-3. **Scope y RoE documentadas** en `config/engagement.md`; sin eso, no opera.
-4. **Todo logueado y evidenciado** en `logs/` (si no puede loguear, no actúa).
-5. **Mínimo impacto**: pasivo antes que activo; escala solo lo necesario.
-
-Permisos de la card: `execute` y los MCP `burp_*` / `burp-analyzer_*` / `pentest-mcp_*`
-habilitados **sin confirmación por paso**; `question`/`subagent` denegados; lectura de
-secretos (`.env`, `*.key`, `*.pem`, `~/.ssh`, `~/.aws`, credenciales) **siempre denegada**;
-escritura **solo** dentro del workspace del agente (y **nunca** `D:/BURP SUITE/informes/`
-ni `D:/BURP SUITE/scripts/`).
+```
+pentest-agent/
+├── agents/
+│   └── ethical-hacker.md        # Agent card: permisos, guardrails éticos, instrucciones
+├── captures/                    # Requests/responses crudas (excluido del repo)
+│   └── .gitkeep
+├── config/
+│   ├── allowlist.txt            # Targets autorizados (editar antes de cada engagement)
+│   └── engagement.md            # Reglas de enfrentamiento (RoE) del engagement activo
+├── docs/
+│   ├── mcp-setup-notas.md       # Notas técnicas del setup (SSE, PATH, verificación)
+│   └── persistence-schema.md    # Formato JSONL del historial de ataques
+├── evidence/                    # Evidencia adicional (excluido del repo)
+│   └── .gitkeep
+├── exports/                     # Exports XML de Burp (excluido del repo)
+│   └── .gitkeep
+├── logs/
+│   ├── sessions/                # Historial estructurado por sesión .jsonl (excluido)
+│   │   └── .gitkeep
+│   ├── pentest-mcp-data/        # Ledger interno de pentest-mcp (excluido)
+│   │   └── .gitkeep
+│   └── INDEX.template.md        # Plantilla del índice de sesiones
+├── reports/                     # Informes finales (excluido del repo)
+│   └── .gitkeep
+├── scripts/
+│   ├── log_tools.py             # Logger JSONL: append / capture / timeline / findings / index
+│   ├── mcp_probe.py             # Probe de conectividad MCP
+│   └── mcp_probe_cmd.py         # Variante por comando
+├── vendor/
+│   ├── bin/                     # Binarios de pentest (httpx versionado; resto manual)
+│   │   └── httpx.exe
+│   └── burp-mcp-analyzer/       # MCP offline vendored (sklnhunt/burp-mcp-analyzer)
+├── .env.example                 # Plantilla de variables de entorno (sin secretos)
+├── .gitignore
+├── opencode.json                # Registro de los 3 MCPs + permisos de lectura
+├── POST-REINICIO.md             # Checklist tras reiniciar OpenCode
+└── requirements.txt             # Pins Python verificados (mcp 1.12.0, pydantic <2.9)
+```
 
 ---
 
-## Persistencia (historial de ataques)
+## MCPs configurados (opencode.json)
 
-Burp Community no guarda estado → el agente persiste todo fuera de Burp. Detalle completo
-en [`docs/persistence-schema.md`](docs/persistence-schema.md).
+| MCP | Rol | Transporte | Nota clave |
+|---|---|---|---|
+| `burp` | Driver de Burp Suite vivo: 24 tools (proxy history, Repeater, Intruder, encoding, scanner…) | `local` stdio → `npx mcp-remote@0.18.1` → SSE legacy en `http://127.0.0.1:9876/` | Burp habla SSE legacy en `/`, NO Streamable HTTP en `/mcp`. OpenCode V2 solo soporta Streamable HTTP para MCPs remotos → solución: puente stdio con `mcp-remote`. Ver sección [Notas técnicas](#notas-técnicas-importantes). |
+| `burp-analyzer` | Análisis offline de exports XML: endpoints, params, secrets, headers, vulns, curl, reportes | `local` stdio → `.venv/Scripts/python.exe vendor/burp-mcp-analyzer/burp_mcp_server.py` | Ruta absoluta al venv y al script. Si clonás en otra ruta, actualizar `opencode.json`. |
+| `pentest-mcp` | Recon y assessment: nmap, httpx, nuclei, ffuf, gobuster, subfinder, nikto, wordlists, ledger | `local` stdio → `npx -y pentest-mcp@0.9.0` | Requiere los binarios en el PATH. Variable `PENTEST_DATA_DIR` apunta a `logs/pentest-mcp-data/`. |
 
-- **Historial estructurado**: `logs/sessions/<ts>Z_<target>.jsonl` (1 acción por línea) + índice `logs/INDEX.md`.
-- **Requests/responses crudas**: `captures/<sesión>/NNNN-<método>-<host>.http`.
-- **Ledger de pentest-mcp**: `logs/pentest-mcp-data/` (evidencia propia del MCP).
-- **Informes finales**: `reports/`.
+---
 
-Consultar / reconstruir:
+## Allowlist y RoE
+
+Antes de cualquier engagement:
+
+1. **Editar `config/allowlist.txt`**: un dominio/IP por línea, solo targets con
+   autorización escrita.
+2. **Completar `config/engagement.md`**: nombre del cliente, fecha, ventana horaria,
+   scope, exclusiones, contacto de emergencia.
+
+El agente `ethical-hacker` no opera si estos archivos no están completos o si el target
+no está en la allowlist.
+
+---
+
+## Flujo de un engagement
+
+1. **Autorización y scope** — completar `config/engagement.md` + `config/allowlist.txt`.
+2. **Levantar Burp** con MCP Server habilitado (puerto 9876, targets en Auto-Approved).
+3. **Abrir OpenCode** en este directorio. Verificar `/mcps` → 3 conectados.
+4. **Registrar engagement** con `pentest-mcp.createEngagement` (activa el scope-gate del MCP).
+5. **Recon pasivo** — proxy history de Burp, `httpxProbe`, `subfinderEnum`.
+6. **Mapeo** — site map, superficie de ataque; capturas crudas a `captures/`.
+7. **Pruebas activas acotadas** — PoC no destructivos vía `burp.send_http1_request` y
+   sondas de `pentest-mcp` (`nucleiScan`, `ffufScan`, `nikto`…).
+8. **Validación manual** — confirmar cada hallazgo antes de reportar.
+9. **Informe** — export XML → `burp-analyzer.generate_report`; informe a `reports/`.
+10. **Cierre** — `pentest-mcp.closeEngagement`, `session_end` en el log, `log_tools.py index`.
+
+Cada acción queda en `logs/sessions/<ts>Z_<target>.jsonl`. Los requests/responses crudos
+van a `captures/`. Ver [`docs/persistence-schema.md`](docs/persistence-schema.md).
+
+---
+
+## Guardrails éticos
+
+Definidos en [`agents/ethical-hacker.md`](agents/ethical-hacker.md):
+
+1. **Allowlist obligatoria** — solo opera contra targets en `config/allowlist.txt` con
+   autorización escrita previa.
+2. **Sin daño** — prohibido DoS, borrar/modificar/exfiltrar datos, fuerza bruta agresiva,
+   persistencia o pivoting fuera de scope. Solo PoC.
+3. **RoE documentadas** — `config/engagement.md` debe existir y estar completo.
+4. **Logging obligatorio** — si no puede loguear, no actúa.
+5. **Mínimo impacto** — pasivo antes que activo; escala solo lo necesario.
+
+Permisos de la card: tools `burp_*`, `burp-analyzer_*`, `pentest-mcp_*` y `execute`
+habilitados sin confirmación por paso. Lectura de secretos (`.env`, `*.key`, `*.pem`,
+`~/.ssh`, `~/.aws`) **siempre denegada**. Escritura solo dentro del workspace.
+
+---
+
+## Persistencia
+
+Ver detalle completo en [`docs/persistence-schema.md`](docs/persistence-schema.md).
+
+```
+logs/sessions/<ts>Z_<target>.jsonl   # 1 acción por línea (session_start, http_request, finding…)
+logs/INDEX.md                        # índice de sesiones (generado por log_tools.py)
+captures/<sesion>/NNNN-<método>-<host>.http   # requests/responses crudas
+logs/pentest-mcp-data/               # ledger interno de pentest-mcp
+reports/                             # informes finales
+```
+
+Usar `scripts/log_tools.py`:
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
-# Registrar una acción (desde stdin, robusto en PowerShell):
-'{"action":"finding","target":"cidi.cba.gov.ar","severity":"low","title":"...","validated":true}' | & $py scripts\log_tools.py append logs/sessions/<sesion>.jsonl
-# Guardar request/response crudo y obtener la ruta (request_ref):
-& $py scripts\log_tools.py capture <sesion> --method GET --url https://host/path --request-file req.txt --response-file resp.txt
+
+# Registrar una acción:
+'{"action":"finding","target":"example.com","severity":"low","title":"...","validated":true}' |
+  & $py scripts\log_tools.py append logs/sessions/<sesion>.jsonl
+
+# Capturar request/response crudo:
+& $py scripts\log_tools.py capture <sesion> --method GET --url https://host/path `
+  --request-file req.txt --response-file resp.txt
+
 # Timeline / hallazgos / índice:
 & $py scripts\log_tools.py timeline logs/sessions/<sesion>.jsonl
 & $py scripts\log_tools.py findings logs/sessions/<sesion>.jsonl
 & $py scripts\log_tools.py index
 ```
 
-### Qué se versiona y qué no
+---
 
-| Se versiona (en el repo) | Queda FUERA del repo (`.gitignore`) |
+## Notas técnicas importantes
+
+### SSE legacy de Burp MCP (causa raíz del puente stdio)
+
+Burp MCP (`burp-suite 1.1.2`, protocolo `2024-11-05`) habla **SSE legacy en la raíz `/`**,
+no Streamable HTTP en `/mcp`:
+
+| Request | Resultado |
 |---|---|
-| Estructura de carpetas (`.gitkeep`) | `logs/sessions/*.jsonl` (evidencia real) |
-| Esquema y plantillas (`docs/persistence-schema.md`, `logs/INDEX.template.md`) | `captures/`, `evidence/`, `reports/` |
-| `scripts/log_tools.py`, configs base, agent card | `logs/pentest-mcp-data/`, `.env`, `*.key/*.pem`, `*.sse`, `*.burp`, `exports/*.xml`, `*.jar` |
+| `GET http://127.0.0.1:9876/` | `200 text/event-stream` (stream SSE) |
+| `GET /mcp` o `POST /mcp` | `404` |
 
-**Decisión:** los logs/evidencia pueden contener cookies de sesión, tokens y datos del
-target → **fuera del repo**. Se versiona solo el **esquema + plantillas** para que la
-estructura sea reproducible.
+OpenCode V2 solo usa Streamable HTTP para MCPs de tipo `remote`. Por eso **un MCP remoto
+apuntando a Burp no conecta**. La solución es un puente stdio:
+
+```
+OpenCode ←stdio→ npx mcp-remote@0.18.1 ←SSE legacy→ Burp :9876/
+```
+
+Flags clave de `mcp-remote`:
+- `--transport sse-only` → fuerza SSE directo (sin intentar HTTP primero)
+- `--allow-http` → permite URL `http://` (Burp no tiene TLS local)
+- `--no-oauth` → evita flujo OAuth si Burp devuelve un 401
+- `--body-timeout 0` → desactiva corte por inactividad del stream (default 300 s)
+
+Ver [`docs/mcp-setup-notas.md`](docs/mcp-setup-notas.md) para historia completa y
+verificación del puente por stdio.
+
+### httpx — evitar colisión de PATH
+
+`pentest-mcp` busca `httpx` o `httpx-toolkit` en el PATH. En Windows puede haber dos
+`httpx.exe` de Python (`Python312\Scripts\`, `Python313\Scripts\`) que se pisan con el
+de ProjectDiscovery.
+
+**Solución:** `vendor/bin/` va al **inicio** del PATH de usuario (ver
+[paso 3 de instalación](#3-toolchain-de-binarios-vendorbin)).
+
+Verificar:
+```powershell
+where.exe httpx      # la primera línea debe ser ...\pentest-agent\vendor\bin\httpx.exe
+httpx -version       # "Current Version: v1.13.1" (sale con código 1: es normal)
+```
+
+### Verificación de Burp MCP
+
+```powershell
+# El stream SSE responde 200:
+curl.exe -s -o NUL -m 2 -w "%{http_code} %{content_type}`n" http://127.0.0.1:9876/
+
+# /mcp no existe (404):
+curl.exe -s -o NUL -m 3 -w "%{http_code}`n" http://127.0.0.1:9876/mcp
+
+# En la TUI de OpenCode: /mcps → burp debe mostrar 24 tools
+```
 
 ---
 
-## Estructura del repo
+## Qué se versiona y qué no
 
-```
-burp-agent/
-├── agents/ethical-hacker.md       # agent card + permisos + guardrails
-├── config/
-│   ├── allowlist.txt              # targets autorizados (editable)
-│   └── engagement.md              # reglas de enfrentamiento (RoE)
-├── docs/persistence-schema.md     # formato del historial de ataques
-├── scripts/log_tools.py           # logger + consulta + índice (stdlib)
-├── vendor/burp-mcp-analyzer/      # MCP offline (sklnhunt), vendored
-├── logs/ captures/ evidence/ exports/ reports/   # estructura (con .gitkeep)
-├── opencode.json                  # registro de los 3 MCP
-├── requirements.txt               # pins verificados (mcp 1.12.0 + pydantic <2.9)
-├── .env.example
-└── POST-REINICIO.md               # checklist tras reiniciar OpenCode
-```
+| ✅ Versionado | ❌ Fuera del repo (`.gitignore`) |
+|---|---|
+| `agents/ethical-hacker.md` | `logs/sessions/*.jsonl` (evidencia real) |
+| `scripts/` (log_tools, mcp_probe) | `captures/`, `evidence/`, `reports/` |
+| `docs/` (mcp-setup-notas, persistence-schema) | `logs/pentest-mcp-data/` |
+| `config/allowlist.txt`, `config/engagement.md` | `.env`, `*.key`, `*.pem` |
+| `vendor/burp-mcp-analyzer/` (MCP vendored) | `*.jar`, `*.burp`, `*.sse` |
+| `vendor/bin/httpx.exe` (v1.13.1, ~53 MB) | `vendor/bin/nuclei.exe`, `ffuf.exe`, `gobuster.exe`, `subfinder.exe` (binarios grandes, instalar manualmente) |
+| `opencode.json`, `requirements.txt`, `.env.example`, `.gitignore` | `.venv/`, `node_modules/`, `__pycache__/` |
+
+**Por qué los logs quedan fuera:** pueden contener cookies de sesión, tokens y datos
+reales del target. Se versiona solo el **esquema + plantillas** para que la estructura
+sea reproducible al clonar.
+
+---
+
+## Checklist rápida post-reinicio
+
+Ver [`POST-REINICIO.md`](POST-REINICIO.md) para el checklist completo.
+
+1. ✅ Burp abierto con MCP Server habilitado en `127.0.0.1:9876`
+2. ✅ Targets del engagement en Auto-Approved HTTP Targets de Burp
+3. ✅ OpenCode abierto en `D:\BURP SUITE\pentest-agent`
+4. ✅ `/mcps` → `burp`, `burp-analyzer`, `pentest-mcp` conectados
+5. ✅ `config/allowlist.txt` y `config/engagement.md` actualizados
