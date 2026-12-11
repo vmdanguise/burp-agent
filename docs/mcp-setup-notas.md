@@ -1,190 +1,136 @@
-# Notas de setup de MCP: transporte de Burp MCP y httpx en el PATH
+# Notas de setup de MCP: Burp MCP (puente stdio) y httpx en el PATH
 
-Fecha: 2026-12-10. Todos los valores salen de pruebas reales hechas ese día en esta máquina (Windows, usuario `Usuario`).
+Última actualización: 2026-12-10. Todos los valores salen de pruebas reales en esta máquina (Windows, Node v24.14.0).
+Estado: **`burp` conecta en OpenCode y expone 24 tools.** `pentest-mcp` encuentra `httpx`.
 
 ---
 
-## 1. Burp MCP usa SSE legacy en la raíz `/`, no Streamable HTTP en `/mcp`
+## 1. Burp MCP
 
-### Dónde escucha
+### El problema: SSE legacy contra Streamable HTTP
 
-- El servidor MCP de Burp escucha en **`127.0.0.1:9876`**.
-- El host y el puerto se configuran en la **pestaña MCP de Burp**. Si se cambian ahí, hay que cambiar también `mcp.burp.url` en `opencode.json`.
-- Identidad que devuelve el servidor en `initialize`: `serverInfo = {"name": "burp-suite", "version": "1.1.2"}`, `protocolVersion = "2024-11-05"`, `capabilities = {"tools": {"listChanged": false}}`.
+- El servidor MCP de Burp (`serverInfo: burp-suite 1.1.2`, protocolo `2024-11-05`) escucha en **`127.0.0.1:9876`**. El host y el puerto se configuran en la **pestaña MCP de Burp**.
+- Habla **SSE legacy en la raíz `/`**. No tiene Streamable HTTP en `/mcp`:
 
-### Evidencia (solo contra 127.0.0.1)
+  | Request | Resultado |
+  |---|---|
+  | `GET http://127.0.0.1:9876/` | `200` `text/event-stream` (el stream SSE) |
+  | `GET /mcp` y `POST /mcp` | `404` |
+  | `POST /` sin sessionId | `400` `sessionId query parameter is not provided` |
 
-| Request | Resultado | Lectura |
-|---|---|---|
-| `GET http://127.0.0.1:9876/` | `200` `text/event-stream` | El stream SSE vive en la raíz |
-| `GET http://127.0.0.1:9876/mcp` | `404` | No hay endpoint `/mcp` |
-| `POST http://127.0.0.1:9876/mcp` | `404` | No hay Streamable HTTP en `/mcp` |
-| `POST http://127.0.0.1:9876/` (sin sessionId) | `400` `sessionId query parameter is not provided` | Patrón típico de SSE legacy |
+  El cliente abre el stream con `GET /`. El servidor responde con un evento `endpoint` que trae `?sessionId=<uuid>`, y los JSON-RPC se mandan por POST a `http://127.0.0.1:9876/?sessionId=<uuid>`. El POST devuelve `202` y la respuesta llega por el stream.
+- **OpenCode V2 solo usa Streamable HTTP para los MCP `remote`** (<https://opencode.ai/docs/mcp-servers>). El schema no tiene ningún campo para elegir el transporte. `protocol: legacy` cambia la **versión** del protocolo, no el transporte. Por eso **un MCP `remote` apuntado a Burp no conecta**, ni con `/mcp` ni con `/`.
 
-### Cómo funciona el handshake (SSE legacy, MCP 2024-11-05)
+### La solución vigente: MCP local (stdio) con el puente `mcp-remote`
 
-1. El cliente abre el stream con `GET /` (`Accept: text/event-stream`).
-2. El servidor manda por el stream un primer evento `endpoint` con la URL de POST, que es relativa: `data: ?sessionId=<uuid>`. Queda `http://127.0.0.1:9876/?sessionId=<uuid>`.
-3. El cliente hace POST de los mensajes JSON-RPC a esa URL. El POST responde `202 Accepted` y **la respuesta real llega por el stream SSE** como evento `message`.
+OpenCode lanza `mcp-remote` como un MCP local por stdio. `mcp-remote` habla stdio con OpenCode y SSE legacy con Burp.
 
-Resultado real de la prueba:
-
-```
-GET / -> 200 text/event-stream
-first event: endpoint | data: ?sessionId=25e485b6-1a61-4887-ac47-dbefbb82dbd5
-POST URL: http://127.0.0.1:9876/?sessionId=25e485b6-1a61-4887-ac47-dbefbb82dbd5
-POST initialize -> (202, 'Accepted')
-initialize response event: message
- protocolVersion: 2024-11-05
- serverInfo: {'name': 'burp-suite', 'version': '1.1.2'}
- capabilities: {"tools": {"listChanged": false}}
-POST notifications/initialized -> (202, 'Accepted')
-POST tools/list -> (202, 'Accepted')
-tools/list: 24 tools -> ['send_http1_request', 'send_http2_request', 'create_repeater_tab',
-  'create_repeater_tab_http2', 'send_to_intruder', 'url_encode', 'url_decode', 'base64_encode',
-  'base64_decode', 'generate_random_string', 'output_project_options', 'output_user_options',
-  'set_project_options', 'set_user_options', 'get_proxy_http_history', 'get_proxy_http_history_regex',
-  'get_organizer_items', 'get_organizer_items_regex', 'get_proxy_websocket_history',
-  'get_proxy_websocket_history_regex', 'set_task_execution_engine_state', 'set_proxy_intercept_state',
-  'get_active_editor_contents', 'set_active_editor_contents']
-```
-
-### Valor de `mcp.burp.url` en `opencode.json`
-
-Antes: `"url": "http://127.0.0.1:9876/mcp"` (daba 404).
-Ahora:
+Bloque vigente en `opencode.json`:
 
 ```json
 "burp": {
-  "type": "remote",
-  "url": "http://127.0.0.1:9876/",
-  "oauth": false,
+  "type": "local",
+  "command": [
+    "npx",
+    "-y",
+    "mcp-remote@0.18.1",
+    "http://127.0.0.1:9876/",
+    "--transport",
+    "sse-only",
+    "--allow-http",
+    "--no-oauth",
+    "--body-timeout",
+    "0"
+  ],
   "enabled": true
 }
 ```
 
-**Por qué:** el único endpoint MCP que expone Burp es la raíz `/`, tanto para el stream como para los POST con `?sessionId=`. `/mcp` no existe en este servidor.
+| Argumento | Para qué |
+|---|---|
+| `-y` | npx instala el paquete sin preguntar, porque no hay TTY cuando lo lanza OpenCode. |
+| `mcp-remote@0.18.1` | Versión fijada, la que se probó. Así no cambia sola. |
+| `http://127.0.0.1:9876/` | Raíz del servidor de Burp, donde vive el SSE. **No va `/mcp`.** |
+| `--transport sse-only` | Por defecto `mcp-remote` intenta HTTP primero (`http-first`). Esto lo obliga a usar SSE directamente. |
+| `--allow-http` | `mcp-remote` exige HTTPS salvo que se lo permita explícitamente, y Burp sirve en http local. |
+| `--no-oauth` | Burp no usa OAuth. Sin este flag, un 401 dispararía un login en el navegador. |
+| `--body-timeout 0` | Desactiva el corte por inactividad del stream SSE, que por defecto es de 300 s. Sin esto, el puente se cae si Burp está más de 5 minutos sin enviar nada. |
 
-### PENDIENTE: confirmar que OpenCode habla SSE legacy
+### Precondiciones
 
-- La documentación de OpenCode V2 (<https://opencode.ai/docs/mcp-servers>) describe los MCP `remote` **solo como Streamable HTTP**. El schema (`https://opencode.ai/config.json`) **no trae ningún campo para elegir el transporte**: `McpRemoteConfig` y `Mcp.RemoteConfigEncoded` solo tienen `type`, `url`, `headers`, `oauth`, `enabled`/`disabled`, `timeout`, `protocol`, `pool`, `codemode` e `identity`. El campo `protocol` (`auto`/`legacy`/`2026-07-28`) elige la **versión** del protocolo, no el transporte.
-- Por eso no está confirmado que OpenCode conecte con la URL `/`. Puede que el cliente haga un fallback a SSE (como el SDK oficial de MCP) o puede que no.
-- **Cómo verificarlo:** reiniciar OpenCode y correr `opencode mcp list` o abrir `/mcps`. Si `burp` aparece `connected`, queda resuelto.
-- **Si no conecta:** probar `"protocol": "legacy"` en el bloque `burp`. Si tampoco funciona, poner un puente entre ambos transportes: por ejemplo, un MCP `local` por stdio que hable SSE con Burp (`mcp-remote` / `supergateway` vía `npx`) o el proxy stdio que trae la extensión MCP de Burp.
-- Nota: el bloque `burp` sigue usando `enabled` y está directo bajo `mcp`, que es el formato V1. V2 usa `mcp.servers.<nombre>` con `disabled`. El schema todavía acepta el formato V1, así que no se migró: el cambio de hoy se limitó a la URL.
+1. **Burp abierto, con *MCP Server Enabled* en `127.0.0.1:9876`, ANTES de arrancar OpenCode.** El puente se conecta al iniciar. Si Burp no está, `burp` queda caído: abrí Burp y reiniciá OpenCode (o reconectá el MCP desde `/mcps`).
+2. **Node y npx en el PATH.** Se usó Node v24.14.0.
+3. **La primera vez, npx baja `mcp-remote@0.18.1`** a su caché (`%LOCALAPPDATA%\npm-cache\_npx\...`), así que hace falta red hacia npmjs. Las siguientes veces usa el caché.
+4. Si cambiás el host o el puerto en la pestaña MCP de Burp, actualizá la URL del `command`.
 
----
+### Intentos descartados (historia breve)
 
-## 2. httpx (ProjectDiscovery) en el PATH para pentest-mcp
+- `type: remote`, `url: http://127.0.0.1:9876/mcp` daba 404, porque esa ruta no existe en Burp.
+- `type: remote`, `url: http://127.0.0.1:9876/` tampoco conectaba, porque OpenCode V2 solo usa Streamable HTTP para remotos y Burp solo habla SSE legacy.
 
-### Problema
+### Si no conecta
 
-`pentest-mcp` busca `httpx-toolkit` y `httpx` en el PATH. Hace falta el **httpx de ProjectDiscovery** (escáner HTTP escrito en Go), **no** el httpx de Python (cliente HTTP de pip). En esta máquina ya estaba el de Python, y el PATH de usuario lo encontraba primero:
-
-```
-C:\Users\Usuario\AppData\Local\Programs\Python\Python312\Scripts\httpx.exe
-C:\Users\Usuario\AppData\Local\Programs\Python\Python313\Scripts\httpx.exe
-```
-
-### Instalación (binario oficial del release; no hay Go ni scoop en esta máquina)
-
-- Release: `projectdiscovery/httpx` **v1.13.1**, asset `httpx_1.13.1_windows_amd64.zip`.
-- SHA256 comprobado contra `httpx_1.13.1_checksums.txt`: `fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e` (coincide).
-- Binario: **`D:\BURP SUITE\pentest-agent\vendor\bin\httpx.exe`** (~53 MB). **No se versiona** (es un binario grande); queda sin trackear en git.
-
-### PATH de usuario (persistente)
-
-Se agregó `D:\BURP SUITE\pentest-agent\vendor\bin` **al principio** del PATH del usuario, para que gane sobre los `httpx.exe` de Python, y se evitó duplicarlo:
-
-```powershell
-$dir="D:\BURP SUITE\pentest-agent\vendor\bin"
-$cur=[Environment]::GetEnvironmentVariable("Path","User")
-$parts=$cur -split ';' | ? { $_ -ne '' -and $_.TrimEnd('\') -ne $dir }
-[Environment]::SetEnvironmentVariable("Path", ((@($dir)+$parts) -join ';'), "User")
-```
-
-Ojo: en Windows el PATH efectivo es *Machine + User*. Ninguna entrada de Machine tiene `httpx.exe`, así que el orden dentro de User alcanza.
-
-### Resultado de la verificación (proceso nuevo con el PATH Machine+User)
-
-```
-where.exe httpx
-D:\BURP SUITE\pentest-agent\vendor\bin\httpx.exe      <- primero: ProjectDiscovery
-C:\Users\Usuario\AppData\Local\Programs\Python\Python312\Scripts\httpx.exe
-C:\Users\Usuario\AppData\Local\Programs\Python\Python313\Scripts\httpx.exe
-
-httpx -version
-    __    __  __       _  __
-   / /_  / /_/ /_____ | |/ /
-  / __ \/ __/ __/ __ \|   /
- / / / / /_/ /_/ /_/ /   |
-/_/ /_/\__/\__/ .___/_/|_|
-             /_/
-		projectdiscovery.io
-[INF] Current Version: v1.13.1
-```
-
-(`httpx -version` escribe en stderr y sale con código 1. Es normal en ProjectDiscovery y no indica un error.)
+- Agregá `"--debug"` al `command` y revisá el log en `~/.mcp-auth/<hash>_debug.log`.
+- Probá el puente a mano (ver la sección 4).
 
 ---
 
-## 3. Hay que REINICIAR OpenCode
+## 2. httpx (ProjectDiscovery) para pentest-mcp
 
-- **PATH:** los procesos heredan el entorno del padre. `pentest-mcp` lo lanza OpenCode, así que solo va a ver el nuevo PATH si OpenCode (y su servicio de fondo) se inicia **después** del cambio. Hay que cerrar todas las ventanas o terminales de OpenCode y abrir una nueva. Si sigue sin verlo, correr `opencode service restart`.
-- **opencode.json:** los MCP se levantan al arranque, así que hay que reiniciar para que `burp` use la URL nueva. (La documentación de V2 dice que la config se recarga en caliente, pero reiniciar no hace daño y es necesario igual por el PATH.)
+- `pentest-mcp` busca `httpx-toolkit` o `httpx` en el PATH. Hace falta el **httpx de ProjectDiscovery** (escáner HTTP escrito en Go), **no** el de Python (pip). En esta máquina también hay `httpx.exe` de Python en `Python312\Scripts` y `Python313\Scripts`.
+- Binario: **`vendor/bin/httpx.exe`**, release oficial `projectdiscovery/httpx` **v1.13.1**, `windows_amd64` (~53 MB). **Está versionado en el repo.** Su SHA256 comprobado es `fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e`, el del zip oficial `httpx_1.13.1_windows_amd64.zip`.
+- **PATH de usuario, persistente:** hay que poner la carpeta **al principio**, para que gane sobre el httpx de Python. El script no la duplica si ya está:
+
+  ```powershell
+  $dir="D:\BURP SUITE\pentest-agent\vendor\bin"   # ajustar si el repo se clona en otra ruta
+  $cur=[Environment]::GetEnvironmentVariable("Path","User")
+  $parts=$cur -split ';' | ? { $_ -ne '' -and $_.TrimEnd('\') -ne $dir }
+  [Environment]::SetEnvironmentVariable("Path", ((@($dir)+$parts) -join ';'), "User")
+  ```
+
+  En Windows, el PATH efectivo es *Machine + User*. Ninguna entrada de Machine trae `httpx.exe`, así que alcanza con el orden dentro de User.
 
 ---
 
-## 4. Cómo verificar
+## 3. Reiniciar OpenCode
 
-### Burp MCP (handshake SSE, solo 127.0.0.1)
+Los MCP se lanzan al arrancar y heredan el entorno de ese momento. Después de cambiar el PATH o el bloque `burp`, **cerrá todas las instancias de OpenCode y abrí una nueva**. Si el servicio de fondo sigue con el entorno viejo, corré `opencode service restart`.
 
-Rápido con curl:
+---
 
-```powershell
-curl.exe -s -o NUL -m 2 -w "GET / -> %{http_code} %{content_type}`n" http://127.0.0.1:9876/      # 200 text/event-stream (curl corta por timeout: es normal)
-curl.exe -s -o NUL -m 3 -w "GET /mcp -> %{http_code}`n" http://127.0.0.1:9876/mcp              # 404
-curl.exe -s -m 3 -X POST -H "Content-Type: application/json" -d "{}" http://127.0.0.1:9876/    # 400 sessionId query parameter is not provided
-```
+## 4. Verificación rápida
 
-Handshake completo con Python del `.venv` (abre el stream, lee el evento `endpoint`, manda `initialize` + `tools/list` y lee las respuestas por el stream):
+**Burp en OpenCode:** `opencode mcp list` (o `/mcps`) tiene que mostrar `burp` conectado, y el namespace `burp` tiene que exponer **24 tools**: `send_http1_request`, `send_http2_request`, `create_repeater_tab`, `create_repeater_tab_http2`, `send_to_intruder`, `url_encode`, `url_decode`, `base64_encode`, `base64_decode`, `generate_random_string`, `output_project_options`, `output_user_options`, `set_project_options`, `set_user_options`, `get_proxy_http_history`, `get_proxy_http_history_regex`, `get_organizer_items`, `get_organizer_items_regex`, `get_proxy_websocket_history`, `get_proxy_websocket_history_regex`, `set_task_execution_engine_state`, `set_proxy_intercept_state`, `get_active_editor_contents`, `set_active_editor_contents`.
 
-```python
-import json, threading, queue, urllib.request, urllib.parse
-BASE = "http://127.0.0.1:9876/"
-events = queue.Queue()
-def reader(resp):
-    ev, data = None, []
-    for raw in resp:
-        line = raw.decode("utf-8", "replace").rstrip("\r\n")
-        if line == "":
-            if data: events.put((ev or "message", "\n".join(data)))
-            ev, data = None, []
-        elif line.startswith("event:"): ev = line[6:].strip()
-        elif line.startswith("data:"): data.append(line[5:].lstrip())
-resp = urllib.request.urlopen(urllib.request.Request(BASE, headers={"Accept": "text/event-stream"}), timeout=15)
-threading.Thread(target=reader, args=(resp,), daemon=True).start()
-ev, data = events.get(timeout=10)                 # ("endpoint", "?sessionId=...")
-post_url = urllib.parse.urljoin(BASE, data)
-def post(o):
-    r = urllib.request.Request(post_url, data=json.dumps(o).encode(),
-                               headers={"Content-Type": "application/json"}, method="POST")
-    return urllib.request.urlopen(r, timeout=10).status          # 202
-post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05",
-      "capabilities": {}, "clientInfo": {"name": "sse-probe", "version": "0.1"}}})
-print(json.loads(events.get(timeout=10)[1])["result"]["serverInfo"])   # {'name': 'burp-suite', ...}
-post({"jsonrpc": "2.0", "method": "notifications/initialized"})
-post({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-print(len(json.loads(events.get(timeout=10)[1])["result"]["tools"]))   # 24
-```
-
-Después de reiniciar OpenCode: `opencode mcp list`. Se espera ver `burp` como `connected` (es el punto pendiente de la sección 1).
-
-### httpx
-
-En una terminal **nueva**:
+**Servidor de Burp a mano (solo localhost):**
 
 ```powershell
-where.exe httpx     # la primera línea tiene que ser D:\BURP SUITE\pentest-agent\vendor\bin\httpx.exe
-httpx -version      # [INF] Current Version: v1.13.1 + banner projectdiscovery.io
+curl.exe -s -o NUL -m 2 -w "%{http_code} %{content_type}`n" http://127.0.0.1:9876/   # 200 text/event-stream (curl corta por timeout: es normal)
+curl.exe -s -o NUL -m 3 -w "%{http_code}`n" http://127.0.0.1:9876/mcp                # 404
+```
+
+**Puente por stdio, sin OpenCode:** lanzá el `command` y mandale JSON-RPC por stdin, un mensaje por línea:
+
+```powershell
+npx -y mcp-remote@0.18.1 http://127.0.0.1:9876/ --transport sse-only --allow-http --no-oauth --body-timeout 0
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"probe","version":"0.1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+```
+
+Resultado obtenido:
+
+```
+Connected to remote server using SSEClientTransport
+Proxy established successfully between local STDIO and remote SSEClientTransport
+initialize -> serverInfo {"name":"burp-suite","version":"1.1.2"}, protocolVersion 2024-11-05
+tools/list -> 24 tools
+tools/call url_encode("a b&c") -> "a+b%26c"
+```
+
+**httpx (en una terminal nueva):**
+
+```powershell
+where.exe httpx     # la primera línea tiene que ser ...\pentest-agent\vendor\bin\httpx.exe
+httpx -version      # banner projectdiscovery.io + "[INF] Current Version: v1.13.1" (sale con código 1: es normal)
 ```
