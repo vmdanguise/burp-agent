@@ -8,3 +8,7 @@
 
 # Autorizado por el usuario (2026-12):
 cidi.cba.gov.ar
+
+# Autorizado por el dueño (2026-12-11):
+ayi.group
+*.ayi.group
