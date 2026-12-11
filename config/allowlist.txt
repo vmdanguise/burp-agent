@@ -1,0 +1,10 @@
+# ALLOWLIST DE TARGETS AUTORIZADOS
+# ================================
+# Un host/patron por linea. El agente ethical-hacker SOLO opera contra estos.
+# Agregar un host aqui REQUIERE autorizacion escrita previa del dueno del activo.
+# Formatos aceptados por pentest-mcp: host exacto, CIDR, *.subdominio, prefijo URL http(s).
+#
+# Las lineas que empiezan con # son comentarios.
+
+# Autorizado por el usuario (2026-12):
+cidi.cba.gov.ar

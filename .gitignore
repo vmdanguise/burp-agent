@@ -1,0 +1,51 @@
+# ── Secrets / credenciales (NUNCA versionar) ───────────────────────────
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.ovpn
+.git-credentials
+secrets/
+**/secrets/
+config/credentials.json
+config/*.secret.*
+
+# ── Entornos / dependencias ────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+vendor/*/.git/
+
+# ── Evidencia sensible del pentest (ver docs/persistence-schema.md) ──────
+# Se versiona la ESTRUCTURA y las PLANTILLAS de logs/, NO la evidencia real.
+# Requests/responses crudas, hallazgos y capturas pueden contener tokens,
+# cookies de sesion y datos del target -> quedan FUERA del repo.
+# (se preservan los .gitkeep para que la estructura exista al clonar)
+logs/sessions/*
+!logs/sessions/.gitkeep
+logs/INDEX.md
+captures/*
+!captures/.gitkeep
+evidence/*
+!evidence/.gitkeep
+reports/*
+!reports/.gitkeep
+logs/pentest-mcp-data/*
+!logs/pentest-mcp-data/.gitkeep
+exports/*
+!exports/.gitkeep
+*.sse
+*.burp
+
+# ── Burp / artefactos binarios ──────────────────────────────────────────
+*.jar
+
+# ── SO / editores ───────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log.tmp
