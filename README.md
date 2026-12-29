@@ -13,6 +13,28 @@ y hallazgo (ver [Persistencia](#persistencia)).
 
 ---
 
+## Autoría y créditos
+
+**Autor:** el agente `ethical-hacker`, la capa de persistencia, los scripts y la
+integración/compilación de todo el stack fueron hechos por **Vicente Matías Danguise**.
+
+Este proyecto se apoya en trabajo de terceros:
+
+| Proyecto | Autor | Uso en este repo | Licencia |
+|---|---|---|---|
+| [Burp Suite Community Edition](https://portswigger.net/burp/communitydownload) | PortSwigger | Proxy, Repeater e Intruder que maneja el agente | Gratuita (términos de PortSwigger) |
+| [MCP Server para Burp](https://github.com/PortSwigger/mcp-server) (`burp-mcp-all.jar`) | PortSwigger | Extensión que expone Burp por MCP | GPL-3.0 |
+| [Strix](https://github.com/usestrix/strix) | usestrix | Skills de pentest (`strix-skills/`) que guían la metodología del agente | Apache-2.0 |
+| [burp-mcp-analyzer](https://github.com/sklnhunt/burp-mcp-analyzer) | sklnhunt | MCP offline en `vendor/burp-mcp-analyzer/` | Sin licencia declarada |
+| [pentest-mcp](https://github.com/DMontgomery40/pentest-mcp) | DMontgomery40 | MCP de assessment con scope-gate | AGPL-3.0 |
+| [nuclei](https://github.com/projectdiscovery/nuclei), [httpx](https://github.com/projectdiscovery/httpx), [subfinder](https://github.com/projectdiscovery/subfinder) | ProjectDiscovery | Binarios de recon y escaneo | MIT |
+| [ffuf](https://github.com/ffuf/ffuf) / [gobuster](https://github.com/OJ/gobuster) | ffuf / OJ Reeves | Fuzzing de contenido | MIT / Apache-2.0 |
+
+Gracias a PortSwigger por **Burp Suite Community** y al equipo de **Strix** por publicar
+sus skills de forma abierta.
+
+---
+
 ## ¿Qué es esto?
 
 Un agente de pentest web responsable que corre en **OpenCode**, con **3 MCPs** activos:
@@ -44,15 +66,15 @@ guardrails éticos, capa de persistencia en `logs/sessions/`, `captures/`, `evid
 
 ## Instalación rápida
 
-### 1. Clonar y crear el venv de burp-analyzer
+### 1. Clonar e instalar dependencias
 
 ```powershell
 git clone <repo-url>
 cd pentest-agent
 
-# venv de Python + dependencias de burp-analyzer
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+# Crea el .venv, descarga los binarios de vendor/bin (SHA256 verificado),
+# instala nmap con winget y agrega vendor/bin al inicio del PATH de usuario
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 # burp-mcp-analyzer ya viene vendored en vendor/burp-mcp-analyzer/
 # Si faltara, clonarlo manualmente:
@@ -93,35 +115,28 @@ Todos los binarios de pentest van en `vendor/bin/`. Esa carpeta debe estar al **
 del PATH de usuario para que el `httpx` de ProjectDiscovery gane sobre los `httpx.exe`
 de Python que pueden estar en `Python312\Scripts` o `Python313\Scripts`.
 
-**Configurar PATH (PowerShell, una sola vez):**
+`install.ps1` hace esto solo. Después de correrlo, **reiniciar la terminal** (o cerrar y
+reabrir OpenCode) para que el PATH se aplique.
 
-```powershell
-$dir = "D:\BURP SUITE\pentest-agent\vendor\bin"   # ajustar si se clona en otra ruta
-$cur = [Environment]::GetEnvironmentVariable("Path", "User")
-$parts = $cur -split ';' | Where-Object { $_ -ne '' -and $_.TrimEnd('\') -ne $dir }
-[Environment]::SetEnvironmentVariable("Path", ((@($dir) + $parts) -join ';'), "User")
-```
+Los binarios **no se versionan** (`vendor/bin/*.exe` en `.gitignore`). `install.ps1` los
+descarga de los releases oficiales y verifica cada zip contra el `checksums.txt` publicado:
 
-Luego **reiniciar la terminal** (o cerrar y reabrir OpenCode) para que el PATH se aplique.
-
-**Binarios incluidos en el repo** (`vendor/bin/`, ya listos al clonar):
-
-| Binario | Versión | Notas |
+| Binario | Versión | Fuente |
 |---|---|---|
-| `httpx.exe` | v1.13.1 (ProjectDiscovery) | SHA256: `fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e` |
-| `ffuf.exe` | v2.x | Fuzzer web |
-| `gobuster.exe` | v3.x | Directory/DNS brute-force |
-| `subfinder.exe` | v2.x | Subdomain enumeration |
+| `nuclei.exe` | v3.11.1 | [projectdiscovery/nuclei](https://github.com/projectdiscovery/nuclei/releases) |
+| `httpx.exe` | v1.13.1 | [projectdiscovery/httpx](https://github.com/projectdiscovery/httpx/releases) |
+| `subfinder.exe` | v2.17.0 | [projectdiscovery/subfinder](https://github.com/projectdiscovery/subfinder/releases) |
+| `ffuf.exe` | v2.3.0 | [ffuf/ffuf](https://github.com/ffuf/ffuf/releases) |
+| `gobuster.exe` | v3.8.2 | [OJ/gobuster](https://github.com/OJ/gobuster/releases) |
+| `nmap` | última | `winget install Insecure.Nmap` (queda en el PATH del sistema) |
+| `nikto` (opcional, manual) | — | [sullo/nikto](https://github.com/sullo/nikto), requiere `winget install StrawberryPerl.StrawberryPerl` |
 
-**Binarios a instalar manualmente** (excluidos del repo por tamaño — ver `.gitignore`):
+Opciones: `-SkipVenv`, `-SkipBinaries`, `-SkipPath`, `-Force` (vuelve a descargar todo).
 
-| Binario | Fuente | Instrucciones |
-|---|---|---|
-| `nuclei.exe` (~138 MB) | [github.com/projectdiscovery/nuclei/releases](https://github.com/projectdiscovery/nuclei/releases) | Descargar `nuclei_*_windows_amd64.zip` → extraer `nuclei.exe` → copiar a `vendor/bin/` |
-| `nmap.exe` | [nmap.org/download](https://nmap.org/download.html) o `winget install nmap` | El instalador oficial agrega nmap al PATH del sistema; también puede copiarse el `.exe` a `vendor/bin/` |
-| `nikto` (opcional) | [github.com/sullo/nikto](https://github.com/sullo/nikto) | Requiere **Strawberry Perl**: `winget install StrawberryPerl.StrawberryPerl`, luego clonar nikto en `vendor/nikto/` y ejecutar con `perl vendor/nikto/program/nikto.pl` |
-
-Descomprimir y copiar los `.exe` a `vendor/bin/`.
+> **Windows Defender** puede bloquear `httpx` u otras herramientas de pentest como
+> "software potencialmente no deseado". Si `install.ps1` avisa que falló por eso, revisá
+> **Seguridad de Windows → Historial de protección**, permití el archivo si confiás en el
+> release oficial y volvé a correr el script.
 
 ---
 
@@ -171,11 +186,11 @@ pentest-agent/
 │   ├── mcp_probe.py             # Probe de conectividad MCP
 │   └── mcp_probe_cmd.py         # Variante por comando
 ├── vendor/
-│   ├── bin/                     # Binarios de pentest (httpx versionado; resto manual)
-│   │   └── httpx.exe
+│   ├── bin/                     # Binarios de pentest (no versionados; los baja install.ps1)
 │   └── burp-mcp-analyzer/       # MCP offline vendored (sklnhunt/burp-mcp-analyzer)
 ├── .env.example                 # Plantilla de variables de entorno (sin secretos)
 ├── .gitignore
+├── install.ps1                  # Instalador: .venv + binarios + PATH
 ├── opencode.json                # Registro de los 3 MCPs + permisos de lectura
 ├── POST-REINICIO.md             # Checklist tras reiniciar OpenCode
 └── requirements.txt             # Pins Python verificados (mcp 1.12.0, pydantic <2.9)
@@ -343,7 +358,7 @@ curl.exe -s -o NUL -m 3 -w "%{http_code}`n" http://127.0.0.1:9876/mcp
 | `docs/` (mcp-setup-notas, persistence-schema) | `logs/pentest-mcp-data/` |
 | `config/allowlist.txt`, `config/engagement.md` | `.env`, `*.key`, `*.pem` |
 | `vendor/burp-mcp-analyzer/` (MCP vendored) | `*.jar`, `*.burp`, `*.sse` |
-| `vendor/bin/httpx.exe` (v1.13.1, ~53 MB) | `vendor/bin/nuclei.exe`, `ffuf.exe`, `gobuster.exe`, `subfinder.exe` (binarios grandes, instalar manualmente) |
+| `install.ps1` (reinstala venv y binarios) | `vendor/bin/*.exe` (los descarga `install.ps1`) |
 | `opencode.json`, `requirements.txt`, `.env.example`, `.gitignore` | `.venv/`, `node_modules/`, `__pycache__/` |
 
 **Por qué los logs quedan fuera:** pueden contener cookies de sesión, tokens y datos
