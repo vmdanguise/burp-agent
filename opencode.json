@@ -28,8 +28,8 @@
     "burp-analyzer": {
       "type": "local",
       "command": [
-        "D:/BURP SUITE/pentest-agent/.venv/Scripts/python.exe",
-        "D:/BURP SUITE/pentest-agent/vendor/burp-mcp-analyzer/burp_mcp_server.py"
+        "D:/BURP-SUITE/pentest-agent/.venv/Scripts/python.exe",
+        "D:/BURP-SUITE/pentest-agent/vendor/burp-mcp-analyzer/burp_mcp_server.py"
       ],
       "enabled": true,
       "environment": {
@@ -45,7 +45,7 @@
       ],
       "enabled": true,
       "environment": {
-        "PENTEST_DATA_DIR": "D:/BURP SUITE/pentest-agent/logs/pentest-mcp-data",
+        "PENTEST_DATA_DIR": "D:/BURP-SUITE/pentest-agent/logs/pentest-mcp-data",
         "MCP_TRANSPORT": "stdio"
       }
     }

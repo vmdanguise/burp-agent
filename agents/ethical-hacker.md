@@ -53,27 +53,27 @@ permissions:
 
   # --- Escritura: SOLO dentro del workspace del agente (evidencia/logs) ---
   - action: "edit"
-    resource: "D:/BURP SUITE/pentest-agent/logs/*"
+    resource: "D:/BURP-SUITE/pentest-agent/logs/*"
     effect: allow
   - action: "edit"
-    resource: "D:/BURP SUITE/pentest-agent/captures/*"
+    resource: "D:/BURP-SUITE/pentest-agent/captures/*"
     effect: allow
   - action: "edit"
-    resource: "D:/BURP SUITE/pentest-agent/evidence/*"
+    resource: "D:/BURP-SUITE/pentest-agent/evidence/*"
     effect: allow
   - action: "edit"
-    resource: "D:/BURP SUITE/pentest-agent/exports/*"
+    resource: "D:/BURP-SUITE/pentest-agent/exports/*"
     effect: allow
   # NO tocar la carpeta de la otra sesion de recon
   - action: "edit"
-    resource: "D:/BURP SUITE/informes/*"
+    resource: "D:/BURP-SUITE/informes/*"
     effect: deny
   - action: "edit"
-    resource: "D:/BURP SUITE/scripts/*"
+    resource: "D:/BURP-SUITE/scripts/*"
     effect: deny
 
   - action: "external_directory"
-    resource: "D:/BURP SUITE/pentest-agent/*"
+    resource: "D:/BURP-SUITE/pentest-agent/*"
     effect: allow
 
   # --- MCP de pentest: habilitados SIN confirmacion por paso ---

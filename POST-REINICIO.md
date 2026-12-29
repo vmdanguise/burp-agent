@@ -2,7 +2,7 @@
 
 Este doc es el handoff para **después de reiniciar OpenCode**. Los MCP de
 `opencode.json` (`burp`, `burp-analyzer`, `pentest-mcp`) se cargan **al iniciar OpenCode
-dentro de `D:\BURP SUITE\pentest-agent`**. No iniciar ningún pentest hasta terminar el
+dentro de `D:\BURP-SUITE\pentest-agent`**. No iniciar ningún pentest hasta terminar el
 checklist.
 
 ---
@@ -20,13 +20,13 @@ checklist.
 ## 1) Abrir OpenCode/Orca en el working dir correcto
 
 ```powershell
-cd "D:\BURP SUITE\pentest-agent"
+cd "D:\BURP-SUITE\pentest-agent"
 opencode
 ```
 
 - **Orca:** crear/entrar a un worktree o contexto cuya working dir sea
-  `D:\BURP SUITE\pentest-agent` y spawnear ahí el agente, para que herede este `opencode.json`.
-- Importante: si abrís OpenCode en `D:\BURP SUITE` (la carpeta padre) NO toma este
+  `D:\BURP-SUITE\pentest-agent` y spawnear ahí el agente, para que herede este `opencode.json`.
+- Importante: si abrís OpenCode en `D:\BURP-SUITE` (la carpeta padre) NO toma este
   `opencode.json`. Tiene que ser **dentro de `pentest-agent`**.
 
 ---
@@ -34,7 +34,7 @@ opencode
 ## 2) Precondiciones de Burp (hacerlas ANTES del punto 3)
 
 1. **Burp Suite abierto.**
-2. `Extensions → Installed`: **"MCP Server"** cargado (si no: Add → Java → `D:/BURP SUITE/burp-mcp-all.jar`).
+2. `Extensions → Installed`: **"MCP Server"** cargado (si no: Add → Java → `D:/BURP-SUITE/burp-mcp-all.jar`).
 3. Pestaña **`MCP`**: **`Enabled`** tildado. Escuchando en `127.0.0.1:9876`.
 4. **Auto-Approved HTTP Targets**: agregar `cidi.cba.gov.ar` (así el agente no se bloquea
    en el diálogo de aprobación de Burp en cada request).
@@ -57,7 +57,7 @@ En la TUI de OpenCode: comando **`/mcps`**. Deberían figurar los 3 conectados.
 
 ### 3b) `burp-analyzer` (python local) — ya probado, re-verificable
 ```powershell
-cd "D:\BURP SUITE\pentest-agent"
+cd "D:\BURP-SUITE\pentest-agent"
 $py = (Resolve-Path ".\.venv\Scripts\python.exe").Path
 & $py ".\scripts\mcp_probe.py" $py ".\vendor\burp-mcp-analyzer\burp_mcp_server.py"
 # Esperado: "TOOLS_OK 19" + lista de tools
@@ -89,7 +89,7 @@ npm view pentest-mcp@0.9.0 version      # confirma que el paquete existe/baja
 ## 4) Invocar al agente ético y generar informe ENRIQUECIDO sobre CiDi
 
 Target: `https://cidi.cba.gov.ar/portal-publico/`. Reutilizar la evidencia que ya dejó la
-otra sesión de recon en **`D:\BURP SUITE\informes\evidencia-cidi-2026-12-10\`**
+otra sesión de recon en **`D:\BURP-SUITE\informes\evidencia-cidi-2026-12-10\`**
 (esa carpeta es **solo lectura** para este agente — NO escribir ahí).
 
 Prompt sugerido al subagente `ethical-hacker`:
@@ -99,7 +99,7 @@ Pentest responsable de https://cidi.cba.gov.ar/portal-publico/.
 1. Confirmá que cidi.cba.gov.ar está en config/allowlist.txt y leé config/engagement.md.
 2. Registrá el engagement en pentest-mcp (createEngagement) con la allowlist y la ventana.
 3. Abrí una sesión de log en logs/sessions/.
-4. LEÉ (solo lectura) la evidencia previa en D:\BURP SUITE\informes\evidencia-cidi-2026-12-10\
+4. LEÉ (solo lectura) la evidencia previa en D:\BURP-SUITE\informes\evidencia-cidi-2026-12-10\
    y usala como punto de partida.
 5. Enriquecé: recon pasivo + mapeo + PoC no destructivos vía los MCP burp / pentest-mcp,
    logueando cada acción y guardando capturas crudas en captures/.

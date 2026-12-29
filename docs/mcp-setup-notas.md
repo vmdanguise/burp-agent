@@ -82,7 +82,7 @@ Bloque vigente en `opencode.json`:
 - **PATH de usuario, persistente:** hay que poner la carpeta **al principio**, para que gane sobre el httpx de Python. El script no la duplica si ya está:
 
   ```powershell
-  $dir="D:\BURP SUITE\pentest-agent\vendor\bin"   # ajustar si el repo se clona en otra ruta
+  $dir="D:\BURP-SUITE\pentest-agent\vendor\bin"   # ajustar si el repo se clona en otra ruta
   $cur=[Environment]::GetEnvironmentVariable("Path","User")
   $parts=$cur -split ';' | ? { $_ -ne '' -and $_.TrimEnd('\') -ne $dir }
   [Environment]::SetEnvironmentVariable("Path", ((@($dir)+$parts) -join ';'), "User")

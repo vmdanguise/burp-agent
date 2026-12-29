@@ -87,7 +87,7 @@ npm view pentest-mcp version   # confirmar que resuelve
 copy .env.example .env
 ```
 
-> ⚠️ Las rutas en `opencode.json` están absolutas a `D:/BURP SUITE/pentest-agent`.
+> ⚠️ Las rutas en `opencode.json` están absolutas a `D:/BURP-SUITE/pentest-agent`.
 > Si clonás en otra ruta, ajustá las rutas en `opencode.json` (bloque `burp-analyzer` y
 > variable `PENTEST_DATA_DIR` de `pentest-mcp`).
 
@@ -146,7 +146,7 @@ Abrir OpenCode **dentro de este directorio**. Los MCPs se cargan automáticament
 `opencode.json`:
 
 ```powershell
-cd "D:\BURP SUITE\pentest-agent"
+cd "D:\BURP-SUITE\pentest-agent"
 opencode
 ```
 
@@ -373,6 +373,6 @@ Ver [`POST-REINICIO.md`](POST-REINICIO.md) para el checklist completo.
 
 1. ✅ Burp abierto con MCP Server habilitado en `127.0.0.1:9876`
 2. ✅ Targets del engagement en Auto-Approved HTTP Targets de Burp
-3. ✅ OpenCode abierto en `D:\BURP SUITE\pentest-agent`
+3. ✅ OpenCode abierto en `D:\BURP-SUITE\pentest-agent`
 4. ✅ `/mcps` → `burp`, `burp-analyzer`, `pentest-mcp` conectados
 5. ✅ `config/allowlist.txt` y `config/engagement.md` actualizados
