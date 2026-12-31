@@ -228,12 +228,12 @@ def gen_all_candidates(domain: str) -> list[dict[str, str]]:
     all_cands.extend(gen_hyphenation(domain))
     all_cands.extend(gen_subdomain_phish(domain))
 
-    # Deduplicate by domain
-    seen: set[str] = {domain}
+    # Deduplicate by domain; also ignore the legitimate www.<domain> variant
+    seen: set[str] = {domain.lower(), f"www.{domain.lower()}"}
     unique = []
     for c in all_cands:
         d = c["domain"].lower()
-        if d not in seen and d != domain:
+        if d not in seen and d != domain.lower():
             seen.add(d)
             unique.append(c)
     return unique
