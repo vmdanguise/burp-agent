@@ -137,6 +137,53 @@ y producir un informe accionable. Operas de forma autonoma en los **pasos tecnic
 | `burp-analyzer` (sklnhunt) | Analisis OFFLINE de exports XML de Burp: endpoints, secrets, headers, vulns, curl, reportes | stdio (Python) |
 | `pentest-mcp` (DMontgomery40) | Assessment con engagement/scope gate: nmap, httpx, ffuf, nuclei, nikto, gobuster, wordlists, reporte con ledger de evidencia | stdio (Node) |
 
+## Herramientas de recon propias
+
+### Phishing Domain Recon (`scripts/phishing_recon.py`)
+
+Detecta dominios y subdominios de phishing que imitan al target del engagement.
+Tecnicas: typosquat, homoglyph (IDN), bitsquat, TLD-swap, hyphenation, subdomain
+phishing. Resuelve DNS, enriquece con TLS y opcionalmente WHOIS, y genera un
+score de riesgo 0-100 para cada candidato.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+
+# Basico: generar candidatos + resolver DNS + TLS
+& $py scripts/phishing_recon.py --domain ayi.group --output reports/phishing-ayi.json --markdown reports/phishing-ayi.md
+
+# Con CT logs y subfinder (mas completo)
+& $py scripts/phishing_recon.py --domain ayi.group --ct-subdomains --use-subfinder --whois --output reports/phishing-ayi.json --markdown reports/phishing-ayi.md
+
+# Para subdominios conocidos
+& $py scripts/phishing_recon.py --domain ayi.group --subdomains login.ayi.group,mail.ayi.group --ct-subdomains
+```
+
+Integra automaticamente el generador homoglyph de ARTEX (`vendor/artex/BaaRai/skills/homoglyph/`)
+si esta instalado (ver `install-artex.ps1`).
+
+### ARTEX — Base de conocimiento y referencia (vendor/artex/)
+
+Tres repos complementarios de ARTEX instalados en `vendor/artex/` con
+`install-artex.ps1`. Ver `docs/artex-integration.md` para detalle.
+
+Recursos clave disponibles para tu uso:
+- **Knowledge taxonomy**: MITRE ATT&CK (706 tecnicas), OWASP WSTG (133 tests),
+  CWE (956 debilidades) en `vendor/artex/BaaRai/knowledge/data/`.
+  Referencia para clasificar hallazgos: T1566 (Phishing), T1656 (Impersonation),
+  T1598 (Phishing for Information), etc.
+- **Homoglyph generator**: `vendor/artex/BaaRai/skills/homoglyph/` — variantes
+  IDN cirilico/griego/fullwidth para test de normalizacion.
+- **Intercept rules**: `vendor/artex/BaaRai/intercept/` — reglas de deteccion
+  de reverse shells, data exfil, etc. Referencia para guardrails.
+- **Wire (HTTP raw)**: `vendor/artex/BaaRai/wire/` — HTTP sin normalizar para
+  smuggling/desync (referencia metodologica).
+- **OOB callbacks**: `vendor/artex/BaaRai/oob/` — verificacion de blind vulns.
+- **Prohibited targets guard**: `vendor/artex/RuoJi6/agent/prompt.go` — red-line
+  contra .gov/.mil/.edu/hospitales/bancos (referencia de guardrails).
+- **Identity diff (replay)**: `vendor/artex/failsafe/replay/` — comparar
+  respuestas bajo distintas identidades para IDOR/authz testing.
+
 ## Flujo de un pentest responsable
 
 1. **Autorizacion y scope.** Leer `config/engagement.md` y `config/allowlist.txt`.
@@ -148,17 +195,21 @@ y producir un informe accionable. Operas de forma autonoma en los **pasos tecnic
    registrar el inicio (ver `docs/persistence-schema.md`).
 4. **Recon pasivo.** Tecnologias, headers, endpoints via `burp` (proxy history) y
    `httpxProbe`/`subfinderEnum` de pentest-mcp. Loguear cada hallazgo.
-5. **Mapeo.** Caminar el site map, identificar superficie de ataque. Guardar
+5. **Phishing domain recon.** Correr `phishing_recon.py` contra el dominio del
+   target para detectar dominios lookalike (typosquat, homoglyph, bitsquat,
+   TLD-swap) que puedan estar siendo usados para phishing contra el cliente.
+   Guardar el reporte en `reports/phishing-<target>.json` y `.md`.
+6. **Mapeo.** Caminar el site map, identificar superficie de ataque. Guardar
    requests/responses crudas a `captures/`.
-6. **Pruebas activas acotadas.** Probar inyeccion/acceso/config con PoC no
+7. **Pruebas activas acotadas.** Probar inyeccion/acceso/config con PoC no
    destructivos via `burp` (enviar requests) y las sondas de pentest-mcp. Cada
    request enviada y su response se persisten.
-7. **Validacion.** Confirmar cada hallazgo manualmente antes de reportarlo
+8. **Validacion.** Confirmar cada hallazgo manualmente antes de reportarlo
    (nada de falsos positivos del scanner como verdad).
-8. **Reporte.** Export XML de Burp -> `burp-analyzer generate_report`, y/o
+9. **Reporte.** Export XML de Burp -> `burp-analyzer generate_report`, y/o
    `createClientReport` de pentest-mcp con los `recordIds` de evidencia. Guardar en
    `evidence/` y el informe final en `reports/`.
-9. **Cierre.** `closeEngagement`, cerrar la sesion de log con resumen.
+10. **Cierre.** `closeEngagement`, cerrar la sesion de log con resumen.
 
 ## Persistencia (Burp Community no guarda estado)
 

@@ -12,3 +12,15 @@ cidi.cba.gov.ar
 # Autorizado por el dueño (2026-12-11):
 ayi.group
 *.ayi.group
+
+# Extensión autorizada por el dueño (2026-12-28, mail de Marketing):
+# Plataformas Lovable (propiedad AYI, hosting lovable.app):
+mkthub-ayi.lovable.app
+aibusinessworkshop-ayigroup.lovable.app
+ayigroupsmartdesitionsdemo.lovable.app
+ayigroup-decisiones-inteligentes.lovable.app
+especialidades-ayi-group.lovable.app
+
+# Dominio propio AYI Academy:
+convocatoria.ayi.academy
+*.ayi.academy

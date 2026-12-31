@@ -29,9 +29,13 @@ Este proyecto se apoya en trabajo de terceros:
 | [pentest-mcp](https://github.com/DMontgomery40/pentest-mcp) | DMontgomery40 | MCP de assessment con scope-gate | AGPL-3.0 |
 | [nuclei](https://github.com/projectdiscovery/nuclei), [httpx](https://github.com/projectdiscovery/httpx), [subfinder](https://github.com/projectdiscovery/subfinder) | ProjectDiscovery | Binarios de recon y escaneo | MIT |
 | [ffuf](https://github.com/ffuf/ffuf) / [gobuster](https://github.com/OJ/gobuster) | ffuf / OJ Reeves | Fuzzing de contenido | MIT / Apache-2.0 |
+| [ARTEX](https://github.com/BaaRai/ARTEX) (BaaRai) | BaaRai / Autumn-27 | Knowledge taxonomy, homoglyph generator, intercept rules, wire, OOB | AGPL-3.0 |
+| [ARTEX](https://github.com/RuoJi6/ARTEX) (RuoJi6) | RuoJi6 / Autumn-27 | Intelligence module, prohibited targets guard, confined FS | AGPL-3.0 |
+| [ARTEX](https://github.com/failsafe-security/artex) (failsafe) | failsafe-security | OAST, replay/identity diff, audited supply chain | AGPL-3.0 |
 
-Gracias a PortSwigger por **Burp Suite Community** y al equipo de **Strix** por publicar
-sus skills de forma abierta.
+Gracias a PortSwigger por **Burp Suite Community**, al equipo de **Strix** por publicar
+sus skills de forma abierta, y a los mantenedores de **ARTEX** (BaaRai, RuoJi6,
+failsafe-security) por las herramientas de pentest autónomo.
 
 ---
 
@@ -186,11 +190,16 @@ pentest-agent/
 │   ├── mcp_probe.py             # Probe de conectividad MCP
 │   └── mcp_probe_cmd.py         # Variante por comando
 ├── vendor/
+│   ├── artex/                   # 3 repos ARTEX complementarios (no versionados; los clona install-artex.ps1)
+│   │   ├── BaaRai/              # Principal: 23 skills, sandbox, egress-guard, wire, oob, knowledge
+│   │   ├── RuoJi6/              # Dev original: intelligence, confined FS, prohibited targets guard
+│   │   └── failsafe/            # Fork auditado: OAST, replay/identity diff, supply-chain hardened
 │   ├── bin/                     # Binarios de pentest (no versionados; los baja install.ps1)
 │   └── burp-mcp-analyzer/       # MCP offline vendored (sklnhunt/burp-mcp-analyzer)
 ├── .env.example                 # Plantilla de variables de entorno (sin secretos)
 ├── .gitignore
 ├── install.ps1                  # Instalador: .venv + binarios + PATH
+├── install-artex.ps1            # Clona los 3 repos ARTEX en vendor/artex/
 ├── opencode.json                # Registro de los 3 MCPs + permisos de lectura
 ├── POST-REINICIO.md             # Checklist tras reiniciar OpenCode
 └── requirements.txt             # Pins Python verificados (mcp 1.12.0, pydantic <2.9)
@@ -354,11 +363,12 @@ curl.exe -s -o NUL -m 3 -w "%{http_code}`n" http://127.0.0.1:9876/mcp
 | ✅ Versionado | ❌ Fuera del repo (`.gitignore`) |
 |---|---|
 | `agents/ethical-hacker.md` | `logs/sessions/*.jsonl` (evidencia real) |
-| `scripts/` (log_tools, mcp_probe) | `captures/`, `evidence/`, `reports/` |
+| `scripts/` (log_tools, mcp_probe, phishing_recon) | `captures/`, `evidence/`, `reports/` |
 | `docs/` (mcp-setup-notas, persistence-schema) | `logs/pentest-mcp-data/` |
 | `config/allowlist.txt`, `config/engagement.md` | `.env`, `*.key`, `*.pem` |
 | `vendor/burp-mcp-analyzer/` (MCP vendored) | `*.jar`, `*.burp`, `*.sse` |
 | `install.ps1` (reinstala venv y binarios) | `vendor/bin/*.exe` (los descarga `install.ps1`) |
+| `install-artex.ps1` (clona repos ARTEX) | `vendor/artex/` (repos terceros; los clona `install-artex.ps1`) |
 | `opencode.json`, `requirements.txt`, `.env.example`, `.gitignore` | `.venv/`, `node_modules/`, `__pycache__/` |
 
 **Por qué los logs quedan fuera:** pueden contener cookies de sesión, tokens y datos

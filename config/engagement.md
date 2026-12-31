@@ -24,7 +24,21 @@
 - **Targets en scope:** ver `config/allowlist.txt`.
   - `ayi.group`
   - `*.ayi.group` (TODOS los subdominios)
-- **Explicitamente FUERA de scope:** cualquier host que NO termine en `ayi.group`.
+  - `convocatoria.ayi.academy` / `*.ayi.academy`
+  - `mkthub-ayi.lovable.app`
+  - `aibusinessworkshop-ayigroup.lovable.app`
+  - `ayigroupsmartdesitionsdemo.lovable.app`
+  - `ayigroup-decisiones-inteligentes.lovable.app`
+  - `especialidades-ayi-group.lovable.app`
+- **Extension (2026-12-28):** Mail de Marketing del dueño del activo lista 10 URLs
+  públicas para incluir en el test: plataformas IA, jobs, comercial, hub, encuesta,
+  eventos, academy, 2 demos y especialidades. Los *.ayi.group ya estaban en scope;
+  los *.lovable.app y *.ayi.academy se agregan al allowlist.
+- **Explicitamente FUERA de scope:** cualquier host que NO termine en `ayi.group`,
+  `ayi.academy` o no esté listado explicitamente en la allowlist.
+  Backends Supabase (`*.supabase.co`) descubiertos en bundles se documentan pero
+  NO se atacan (infraestructura de tercero); solo se consultan endpoints de
+  metadata pública (auth/v1/settings) con la clave anon expuesta en el JS.
   Si crt.sh / subfinder / DNS devuelven hosts de terceros, se listan aparte como
   "fuera de scope" y NO se tocan.
 - **Ventana de tiempo:** 2026-12-11 en adelante, sin restriccion horaria.
@@ -35,6 +49,23 @@
   - Fuzzing intensivo (ffuf/gobuster), escaneo intensivo.
   - `nuclei` a mayor tasa.
   - Enumeracion de subdominios, fingerprint, mapeo de superficie.
+
+## Skills de Strix (copia local: strix-skills/)
+
+- **9 skills instalables** (`npx skills add usestrix/strix`): penetration-testing,
+  web-app, api-security, owasp-top-10, application-security, find-vulns-in-code,
+  fix-vulnerabilities, ci-security-scanning, managed-pentesting.
+- **78 skills internas** en 11 categorías: vulnerabilities (30), tooling (13),
+  technologies (7), frameworks (5), analysis (4), cloud (4), custom (4),
+  scan_modes (4), reconnaissance (3), coordination (2), protocols (2).
+- Se cargan con `--skills-dir ./strix-skills/builtin-skills --skills <cat/name>`.
+- Skills relevantes para esta extensión (Lovable/Supabase/React):
+  `vulnerabilities/xss`, `vulnerabilities/csrf`, `vulnerabilities/idor`,
+  `vulnerabilities/information_disclosure`, `vulnerabilities/broken_function_level_authorization`,
+  `api-security-testing`, `custom/api_spec_testing`, `technologies/supabase`,
+  `technologies/firebase`, `frameworks/nextjs`, `reconnaissance/asset_discovery`,
+  `analysis/severity_calibration`, `analysis/counterevidence`,
+  `analysis/fix_verification`, `tooling/nuclei`, `tooling/httpx`.
 
 ## Metodos permitidos
 
